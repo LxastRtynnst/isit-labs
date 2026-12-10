@@ -56,10 +56,6 @@ php -S localhost:8000 -t public
 
 В таблице `users` — `password_hash` (bcrypt), в таблице `auth_tokens` — SHA-256 хеш токена.
 
-**Схема входа:**
-
-![Схема входа](diagrams/images/login-flow.png)
-
 ## Роли и права
 
 | Действие | manager | user |
