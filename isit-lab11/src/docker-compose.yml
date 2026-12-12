@@ -1,0 +1,56 @@
+name: isit-lab11
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: sports_lab11
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d sports_lab11"]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  redis:
+    image: redis:7
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+  php:
+    build: .
+    command: ["php", "-S", "0.0.0.0:8000", "-t", "public"]
+    volumes:
+      - .:/app
+    ports:
+      - "127.0.0.1:${APP_PORT:-8011}:8000"
+    environment:
+      DB_HOST: db
+      REDIS_HOST: redis
+      CACHE_ENABLED: ${CACHE_ENABLED:-1}
+      PHP_CLI_SERVER_WORKERS: 4
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+  worker:
+    profiles: ["worker"]
+    build: .
+    command: ["php", "bin/worker.php"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    volumes:
+      - .:/app
+    environment:
+      DB_HOST: db
+      REDIS_HOST: redis
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+volumes:
+  pgdata:
+  redisdata:
