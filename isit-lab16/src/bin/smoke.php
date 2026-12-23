@@ -1,0 +1,22 @@
+<?php
+declare(strict_types=1);
+require __DIR__.'/../tests/support.php';
+use App\Core\{Database, Queue, ClickHouse, Search};
+$db=Database::connection();
+$tables=$db->query("SELECT tablename FROM pg_tables WHERE schemaname='public'")->fetchAll(PDO::FETCH_COLUMN);
+expect('PostgreSQL: 8 таблиц', !array_diff(['areas','bookings','users','auth_tokens','notifications','report_requests','events','ai_jobs'],$tables));
+expect('Redis PING',(bool)Queue::redis()->ping());
+expect('API без токена → 401',api('GET','/api/areas')['status']===401);
+$t=loginAs('anna');
+api('GET','/api/areas',$t);
+$r=api('GET','/api/areas',$t);
+expect('Кеш HIT, SQL '.$r['headers']['x-db-queries'].', '.$r['headers']['x-response-time'],$r['headers']['x-cache']==='HIT' && $r['headers']['x-db-queries']==='1');
+expect('OpenSearch доступен', Search::ping());
+expect('ClickHouse: events',isset(ClickHouse::query('SELECT count() AS n FROM events')[0]['n']));
+$g=json_decode((string)@file_get_contents('http://grafana:3000/api/health'),true);
+expect('Grafana отвечает',($g['database']??'')==='ok');
+expect('AI mock',api('GET','/api/ai/status',$t)['body']['mode']==='mock');
+$job=api('POST','/api/areas/1/ai/summary',$t);
+expect('Задача поставлена в очередь',$job['status']===202);
+worker();
+expect('Воркер построил сводку',api('GET',$job['headers']['location'],$t)['body']['status']==='done');
